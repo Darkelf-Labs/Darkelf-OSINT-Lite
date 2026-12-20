@@ -59,9 +59,19 @@ def prepare():
         download(url,archive)
         download(url+".asc",signature)
         download(KEY,key)
-        base=[gpg,"--batch","--homedir",str(home)]
-        subprocess.run([*base,"--import",str(key)],check=True)
-        result=subprocess.run([*base,"--status-fd","1","--verify",str(signature),str(archive)],
+        cygpath = Path(gpg).parent / "cygpath.exe"
+
+        def gpg_path(path):
+            if os.name == "nt" and cygpath.is_file():
+                return subprocess.check_output(
+                    [str(cygpath), "-u", str(path)],
+                    text=True
+                ).strip()
+            return str(path)
+
+        base=[gpg,"--batch","--homedir",gpg_path(home)]
+        subprocess.run([*base,"--import",gpg_path(key)],check=True)
+        result=subprocess.run([*base,"--status-fd","1","--verify",gpg_path(signature),gpg_path(archive)],
                               check=True,capture_output=True,text=True)
         valid=[line.split() for line in result.stdout.splitlines() if line.startswith("[GNUPG:] VALIDSIG ")]
         if not any(FINGERPRINT in (row[2],row[-1]) for row in valid):
@@ -71,7 +81,18 @@ def prepare():
         with tarfile.open(archive,"r:gz") as t:
             t.extractall(extracted,filter="data")
         bin_name="tor.exe" if target.startswith("windows") else "tor"
-        tor=unique(extracted,bin_name)
+
+        # Debug symbols are not required in runtime wheels.
+        debug = extracted / "debug"
+        if debug.is_dir():
+            shutil.rmtree(debug)
+
+        tor = extracted / "tor" / bin_name
+        if not tor.is_file():
+            raise RuntimeError(
+                f"Tor runtime executable missing: {tor}"
+            )
+
         geoip=unique(extracted,"geoip")
         geoip6=unique(extracted,"geoip6")
         lyrebird=unique(extracted,"lyrebird.exe" if target.startswith("windows") else "lyrebird")
