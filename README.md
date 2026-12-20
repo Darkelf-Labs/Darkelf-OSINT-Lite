@@ -1,244 +1,69 @@
-# Darkelf OSINT Lite
+# Darkelf OSINT Lite 4.0.0 — Rust development candidate
 
-Darkelf OSINT Lite is a lightweight, terminal-first Open Source Intelligence (OSINT) toolkit inspired by the Darkelf project.
+Native terminal research toolkit for lawful, authorized OSINT. LGPL-3.0-or-later. The stable `v.3.0.5` Python release remains available.
 
-Designed for ethical security research, digital forensics, Capture the Flag (CTF) competitions, and investigative workflows, Darkelf OSINT Lite emphasizes privacy, safer defaults, modular architecture, and a streamlined command-line experience.
+**Development status:** source port; cross-platform compilation, live Tor/DoH/RDAP/search integration, local Ollama, and wheel installation must pass before a release tag is created. Do not treat this branch as a production privacy assurance.
 
-The toolkit includes:
+## Build and test
 
-* Tor-aware networking
-* OSINT search and dorking
-* Safe web content retrieval
-* Indicator extraction
-* WHOIS and DNS lookups
-* Local AI-assisted report drafting (optional)
-* Structured report exporting
+Install stable Rust and Cargo. Start Tor separately (SOCKS port 9050, 9052, or 9150). Then:
 
-> **Important:** This software is intended solely for lawful and authorized OSINT activities. Users are responsible for complying with all applicable laws and regulations.
-
----
-
-# Installation
-
-## Install from PyPI (Recommended)
-
-```bash
-pip install darkelf-osint-lite
+```sh
+cargo test
+cargo build --release
+cargo run -- --version
+cargo run -- --tor-port 9050
 ```
 
-Launch the application:
+No Python interpreter is needed to execute the native binary. The optional pipx distribution uses Maturin binary wheels, not a Python wrapper:
 
-```bash
-darkelf-osint-lite
+```sh
+python -m pip install maturin
+maturin build --release
+pipx install --force target/wheels/darkelf_osint_lite-4.0.0-*.whl
 ```
 
----
+## Commands
 
-## Install from Source
+The terminal retains scan, dork, indicators, fetch, WHOIS/DNS, Scribe, viewer, help and quit, with an explicit export-draft command. Results are terminal text, JSON or Markdown. Report files are stored in Documents/Darkelf; existing files are not overwritten. The Scribe viewer reads files locally, renders report content as text and never uploads it.
 
-Clone the repository:
+- External HTTP requests use the detected local SOCKS5h Tor proxy; there is no direct fallback. Tor must be running and the configured port must be trusted. The TCP probe is not proof that a port belongs to Tor.
+- Search uses DuckDuckGo HTML/Lite and Brave; provider responses and HTML selectors can change.
+- DNS uses Google DNS-over-HTTPS through Tor; domain/IP registration uses RDAP through Tor rather than direct WHOIS sockets. The selected service sees the DNS query/registration input; IP geolocation uses the existing ipwhois.app service through Tor. DNS/RDAP outputs differ from earlier Python result schemas.
+- Web fetch restricts schemes, ports, credentials, redirect depth, local hosts and response sizes. It never executes downloaded HTML.
+- Scribe calls the fixed local Ollama API with redirects and environmental proxy use disabled. Install/run Ollama and pre-pull mistral or mixtral. Review the redaction preview: notes redact email/IPv4 but explicit current indicators are included after confirmation. Reports are AI drafts requiring human verification.
+- Tor startup/identity control from the original unused/auxiliary manager is not migrated; use your locally managed Tor service. The menu is plain terminal text. Activity logs record command names rather than sensitive queries. Auto model selection uses available system memory capacity (24 GiB threshold). Scan uses the exact entered search term rather than automatically adding multiple expansions.
+- Viewer binds to a random loopback port, serves only bundled assets and uses textContent instead of injecting report HTML.
 
-```bash
-git clone https://github.com/Darkelf-Labs/darkelf-osint-lite.git
-cd darkelf-osint-lite
-```
+## Release gate
 
-Install dependencies:
+Run unit tests, native build, dependency audit, local live-service smoke checks and OS/architecture wheel installation tests before creating a 4.0.0 tag. No release or PyPI publishing is triggered by this development branch. A generated Cargo.lock must be reviewed and committed before a reproducible release.
 
-```bash
-pip install -r requirements.txt
-```
+See SCRIBE_GUIDE.md. Use only systems and data you are authorized to investigate.
 
-Run:
 
-```bash
-python -m darkelf_osint_lite
-```
+### Bundled Tor Expert runtime in 4.0.0
 
----
+Each native wheel contains the complete signed platform-specific Tor Expert
+Bundle 16.0.4 (Tor 0.4.9.18), including Lyrebird, bridge data, GeoIP databases,
+libraries and upstream license files. Darkelf itself is native Rust. Python
+and GnuPG are required only when building a wheel from source, not at runtime.
 
-# Features
+Test bundled Tor: `darkelf-osint-lite --bundled-tor --check-tor`.
+Launch with bundled Tor only: `darkelf-osint-lite --bundled-tor`.
+For a local Rust build: `python3 tools/prepare_tor_bundle.py` followed by
+`cargo build --release --locked`.
 
-* Privacy-focused command-line interface
-* Tor-aware networking
-* Multi-engine OSINT search
-* DuckDuckGo dork helper
-* Safe web page retrieval
-* Automatic indicator extraction
+The build downloads the official archive and verifies its OpenPGP signature
+against the pinned Tor Browser Developers signing key. A fixed HTTPS check
+validates the Tor route before reports or investigator queries are sent.
+Forced bundled mode fails closed. Normal mode reuses a verified local Tor
+service if available, otherwise tries the bundled engine, and retains the
+explicit consent requirement for direct networking.
 
-  * Email addresses
-  * Domains
-  * IPv4 addresses
-  * Usernames
-  * Cryptographic hashes
-  * Phone numbers
-* WHOIS lookups
+The bundled transports are included for future configuration; the current
+UI does not automatically configure bridges. Tor does not guarantee anonymity.
 
-  * Domain WHOIS
-  * IP WHOIS
-* DNS lookups
-
-  * A
-  * AAAA
-  * MX
-  * TXT
-  * NS
-  * CNAME
-  * SOA
-  * Reverse DNS (PTR)
-  * Bulk DNS lookups
-* Darkelf Scribe local AI report drafting (optional)
-* Offline Progressive Web App (PWA) report viewer
-* JSON and Markdown report exports
-* Rich terminal interface
-* Automatic activity logging
-
-Reports are saved to:
-
-```
-~/Documents/Darkelf/
-```
-
----
-
-# Requirements
-
-* Python 3.11 or newer
-* Tor (recommended)
-* Ollama (optional for Darkelf Scribe)
-
-Install dependencies manually if needed:
-
-```bash
-pip install rich requests beautifulsoup4 tldextract phonenumbers dnspython python-whois stem psutil pysocks
-```
-
-> **Note:** Install **python-whois**, not the unrelated **whois** package.
-
----
-
-# Tor Setup
-
-Darkelf OSINT Lite automatically detects Tor if available.
-
-Typical SOCKS ports:
-
-* 9050
-* 9052
-* 9150
-
-Verify Tor:
-
-```bash
-curl --socks5-hostname 127.0.0.1:9052 https://check.torproject.org/api/ip
-```
-
----
-
-# Usage
-
-Launch:
-
-```bash
-darkelf-osint-lite
-```
-
-The startup banner displays the current status:
-
-```
-Stealth: ON · Tor: enabled · DNS: available · WHOIS: available
-```
-
-Main capabilities include:
-
-* Scan
-* Dork
-* Fetch
-* Indicators
-* WHOIS / DNS
-* Darkelf Scribe
-* Report Viewer
-
----
-
-# Darkelf Scribe (Optional)
-
-Darkelf Scribe integrates with Ollama to generate structured OSINT investigation drafts entirely on your local machine.
-
-Supported capabilities include:
-
-* Draft investigation summaries
-* Evidence organization
-* Markdown export
-* JSON export
-* Offline PWA report viewing
-
-Install Ollama separately:
-
-https://ollama.com
-
----
-
-# Security
-
-Darkelf OSINT Lite emphasizes privacy-first defaults.
-
-Features include:
-
-* Tor-aware networking
-* Secure local Ollama API integration
-* URL normalization and validation
-* Tracker blocking
-* Structured logging
-* Local AI processing (no cloud dependency)
-
-This Lite edition intentionally excludes destructive or anti-forensic functionality.
-
----
-
-# Troubleshooting
-
-**Tor unavailable**
-
-* Ensure Tor is running.
-* Verify the SOCKS port.
-* Install `pysocks`.
-
-**WHOIS errors**
-
-* Install `python-whois`.
-* Remove the incorrect `whois` package if installed.
-
-**DNS lookup errors**
-
-* Install `dnspython`.
-
----
-
-# Contributing
-
-Contributions are welcome.
-
-Please:
-
-* Fork the repository
-* Create a feature branch
-* Submit a pull request with a clear description
-
-Security improvements, bug fixes, documentation, and usability enhancements are encouraged.
-
----
-
-# License
-
-Licensed under the **GNU Lesser General Public License v3.0 or later (LGPL-3.0-or-later).**
-
-See the LICENSE file for details.
-
----
-
-# Author
-
-**Dr. Kevin Moore**
-
-Creator of the Darkelf project and the Darkelf family of privacy-focused security and research tools.
+Upstream distribution and corresponding source:
+https://www.torproject.org/download/tor/
+https://gitlab.torproject.org/tpo/applications/tor-browser-build

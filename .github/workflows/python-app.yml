@@ -1,83 +1,166 @@
-# Install dependencies, lint, build, and publish to PyPI.
-
-name: Python application
-
+name: Native Rust wheels and release
 on:
   push:
-    branches:
-      - main
-    tags:
-      - "v*"
-
+    branches: [main, rust-4.0.0]
+    tags: ["v*"]
   pull_request:
-    branches:
-      - main
-
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
-
-env:
-  # PySide6 6.11 supports Python <3.15
-  PYTHON_VERSION: "3.14"
-
 jobs:
-  lint-build:
-    runs-on: ubuntu-latest
-
+  native:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: aarch64-apple-darwin
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-
-      - name: Install dependencies
+          components: rustfmt,clippy
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.15"
+      - run: |
+          cargo fmt --all -- --check
+          cargo test --locked --all-targets
+          cargo clippy --locked --all-targets -- -D warnings
+      - name: Download and authenticate official Tor Expert Bundle
+        run: python tools/prepare_tor_bundle.py
+      - uses: PyO3/maturin-action@v1
+        if: runner.os == 'Linux'
+        with:
+          target: ${{ matrix.target }}
+          manylinux: "2_28"
+          args: --release --locked --out dist
+      - uses: PyO3/maturin-action@v1
+        if: runner.os != 'Linux'
+        with:
+          target: ${{ matrix.target }}
+          args: --release --locked --out dist
+      - name: Verify wheel binaries
+        shell: bash
         run: |
-          python -m pip install --upgrade pip
-          pip install ruff build
-          pip install .
-
-      - name: Lint with Ruff
-        run: |
-          ruff check .
-
-      - name: Build package
-        run: |
-          python -m build
-
+          python -m pip install twine
+          python -m twine check dist/*
+          python - <<'PY'
+          import pathlib, zipfile
+          files=list(pathlib.Path("dist").glob("*.whl"))
+          assert len(files)==1, files
+          with zipfile.ZipFile(files[0]) as z:
+              for binary in ("darkelf-osint-lite",):
+                  assert any(n.endswith("/scripts/"+binary) or n.endswith("/scripts/"+binary+".exe") for n in z.namelist()), binary
+              import json
+              key=next(n for n in z.namelist() if n.endswith("/darkelf-bundle.json"))
+              manifest=json.loads(z.read(key))
+              root=key.rsplit("/",1)[0]
+              assert manifest["bundle_version"]=="16.0.4"
+              for item in ("tor","geoip","geoip6","lyrebird"):
+                  assert root+"/"+manifest[item] in z.namelist(), item
+              for name in manifest["license_files"]:
+                  assert root+"/"+name in z.namelist(), name
+          PY
+          python -m pip install dist/*.whl
+          darkelf-osint-lite --version
+      - name: Verify actual bundled Tor connection
+        run: darkelf-osint-lite --bundled-tor --check-tor
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-${{ matrix.target }}
+          path: dist/*.whl
+          if-no-files-found: error
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo install cargo-audit --locked
+      - run: cargo audit --deny warnings
+  source:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.15"
+      - run: |
+          python -m pip install "maturin>=1.8,<2" twine
+          mkdir -p wheel-data/data
+          maturin sdist --out dist
+          python -m twine check dist/*
+          python - <<'PY'
+          import pathlib, tarfile
+          files=list(pathlib.Path("dist").glob("*.tar.gz"))
+          assert len(files)==1
+          with tarfile.open(files[0]) as z:
+              names=z.getnames()
+              for name in ("Cargo.lock","src/main.rs","src/managed_tor.rs","darkelf_build_backend.py","tools/prepare_tor_bundle.py","THIRD_PARTY_NOTICES.txt"):
+                  assert any(n.endswith("/"+name) for n in names), name
+              assert any("/vendor/phonenumber/" in n for n in names), "vendored phonenumber missing"
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-dist
+          path: dist/*.tar.gz
+          if-no-files-found: error
   publish:
-    name: Publish to PyPI
-
-    needs: lint-build
-
     if: startsWith(github.ref, 'refs/tags/v')
-
-    runs-on: ubuntu-latest
-
+    needs: [native, audit, source]
+    runs-on: ubuntu-24.04
+    environment: pypi
     permissions:
+      contents: read
       id-token: write
-
-    environment:
-      name: pypi
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-
-      - name: Build source and wheel
-        run: |
-          python -m pip install --upgrade pip
-          pip install build
-          python -m build
-
-      - name: Publish package to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+          python-version: "3.15"
+      - run: |
+          python - <<'PY'
+          import os,tomllib
+          version=tomllib.load(open("Cargo.toml","rb"))["package"]["version"]
+          assert version==tomllib.load(open("pyproject.toml","rb"))["project"]["version"]
+          assert os.environ["GITHUB_REF_NAME"] in ("v"+version,"v."+version)
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: |
+          python - <<'PY'
+          import pathlib
+          dist=pathlib.Path("dist")
+          assert len(list(dist.glob("*.whl")))==5
+          assert len(list(dist.glob("*.tar.gz")))==1
+          PY
+      - uses: pypa/gh-action-pypi-publish@release/v1
+  github-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --latest --generate-notes --title "Darkelf OSINT Lite $GITHUB_REF_NAME"

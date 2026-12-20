@@ -1,0 +1,8 @@
+{
+  "name": "Darkelf Scribe",
+  "short_name": "Darkelf",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0c1914",
+  "theme_color": "#14251e"
+}

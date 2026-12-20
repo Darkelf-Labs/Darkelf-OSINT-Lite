@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Darkelf Scribe Viewer</title>
+<link rel="manifest" href="manifest.json">
+<style>
+body{background:#0c1914;color:#e1f5e9;font:16px system-ui,sans-serif;margin:0;padding:2rem;max-width:900px;margin-inline:auto}
+h1,h2{color:#6ce1a3}section{background:#14251e;padding:1.5rem;border-radius:12px;margin-top:1rem}
+p,li{white-space:pre-wrap;overflow-wrap:anywhere}input{max-width:100%;margin-top:1rem}
+</style>
+</head><body><h1>Darkelf Scribe Reports</h1>
+<p>Open a local JSON or Markdown report. Nothing is uploaded.</p>
+<input type="file" id="file" accept=".json,.md">
+<section id="report" aria-live="polite">Select a report.</section>
+<script src="viewer.js"></script>
+</body></html>
