@@ -1,0 +1,17 @@
+/target/
+/dist/
+/wheelhouse/
+*.egg-info/
+.venv/
+darkelf_activity.log
+darkelf_pwa/
+/wheel-data/
+
+.DS_Store
+__pycache__/
+*.egg-info/
+/target/
+/dist/
+/wheel-data/
+/Darkelf-4.0.0-Tor-Expert.sh
+darkelf_activity.log
