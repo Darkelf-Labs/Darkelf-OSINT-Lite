@@ -93,7 +93,6 @@ import argparse
 import json
 import os
 import re
-import shutil
 import socket
 import sys
 import threading
@@ -128,7 +127,6 @@ try:
 except ImportError:
     WHOIS_AVAILABLE = False
     
-import subprocess  # nosec B404
 
 try:
     import psutil  # optional, for RAM detection
@@ -1480,33 +1478,43 @@ class DarkelfCLI:
         if model not in VALID_MODELS:
             raise ValueError(f"Unsupported Ollama model: {model}")
 
-        ollama_bin = shutil.which("ollama")
-        if not ollama_bin:
-            raise RuntimeError("Ollama executable was not found in PATH.")
-
         try:
-            # nosec B603 - Safe subprocess:
-            # - executable resolved via shutil.which()
-            # - model validated against a whitelist
-            # - shell=False
-            # - prompt is passed only to stdin
-            proc = subprocess.run(
-                [ollama_bin, "run", model],
-                input=prompt,
-                text=True,
-                capture_output=True,
-                timeout=180,
-                check=True,
-            )
-            
-        except subprocess.TimeoutExpired as exc:
-            raise RuntimeError("Ollama request timed out.") from exc
-        except subprocess.CalledProcessError as exc:
-            raise RuntimeError(exc.stderr.strip() or "Ollama execution failed.") from exc
-        except OSError as exc:
-            raise RuntimeError(f"Failed to launch Ollama: {exc}") from exc
+            with requests.Session() as session:
+                session.trust_env = False
 
-        return proc.stdout.strip()
+                response = session.post(
+                    "http://127.0.0.1:11434/api/generate",
+                    json={
+                        "model": model,
+                        "prompt": prompt,
+                        "stream": False,
+                    },
+                    timeout=(5, 180),
+                    allow_redirects=False,
+                )
+
+                if 300 <= response.status_code < 400:
+                    raise RuntimeError("Unexpected Ollama redirect.")
+
+                response.raise_for_status()
+                payload = response.json()
+
+        except requests.Timeout as exc:
+            raise RuntimeError("Ollama request timed out.") from exc
+        except requests.RequestException as exc:
+            raise RuntimeError(
+                f"Local Ollama API request failed: {exc}"
+            ) from exc
+
+        if not isinstance(payload, dict):
+            raise RuntimeError("Invalid Ollama response.")
+
+        result = payload.get("response")
+
+        if not isinstance(result, str):
+            raise RuntimeError("Invalid Ollama response content.")
+
+        return result.strip()
         
     def _scribe_run_ollama(self, prompt: str, model: str) -> str:
         """
