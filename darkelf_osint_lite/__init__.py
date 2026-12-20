@@ -9,7 +9,7 @@ License: LGPL-3.0-or-later
 """
 
 __title__ = "Darkelf OSINT Kit Lite"
-__version__ = "3.0.0"
+__version__ = "3.0.5"
 __author__ = "Dr. Kevin Moore"
 __license__ = "LGPL-3.0-or-later"
 

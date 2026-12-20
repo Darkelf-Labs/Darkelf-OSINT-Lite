@@ -11,10 +11,11 @@ include = ["darkelf_osint_lite*"]
 
 [project]
 name = "darkelf-osint-lite"
-version = "3.0.4"
+version = "3.0.5"
 description = "Privacy-focused CLI OSINT toolkit with Tor-aware networking, WHOIS, DNS, indicator extraction, and optional local AI reporting."
 readme = "README.md"
-license = { file = "LICENSE.md" }
+license = "LGPL-3.0-or-later"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 
 authors = [
@@ -59,7 +60,6 @@ classifiers = [
 
     "Environment :: Console",
 
-    "License :: OSI Approved :: GNU Lesser General Public License v3 (LGPLv3)",
 
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",

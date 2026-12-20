@@ -52,7 +52,7 @@ pip install -r requirements.txt
 Run:
 
 ```bash
-python main.py
+python -m darkelf_osint_lite
 ```
 
 ---
@@ -103,7 +103,7 @@ Reports are saved to:
 
 # Requirements
 
-* Python 3.10 or newer
+* Python 3.11 or newer
 * Tor (recommended)
 * Ollama (optional for Darkelf Scribe)
 
@@ -186,7 +186,7 @@ Darkelf OSINT Lite emphasizes privacy-first defaults.
 Features include:
 
 * Tor-aware networking
-* Safe subprocess execution
+* Secure local Ollama API integration
 * URL normalization and validation
 * Tracker blocking
 * Structured logging
